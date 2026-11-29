@@ -148,6 +148,7 @@ function handle_(p) {
       obj.updatedAt = obj.createdAt;
       var row = fillRow_(new Array(S.head.length).fill(''), obj, S);
       S.sh.appendRow(row);
+      try { notify_(obj); } catch (mailErr) { console.error(mailErr); }
       return { ok: true, id: obj.id };
     }
     if (action === 'update' || action === 'delete') {
@@ -173,6 +174,33 @@ function handle_(p) {
   }
 }
 
+// 新訂位通知信（收件人存在指令碼屬性 NOTIFY_EMAIL，可用逗號分隔多個）
+function notify_(o) {
+  var to = PropertiesService.getScriptProperties().getProperty('NOTIFY_EMAIL');
+  if (!to) return;
+  var lines = [
+    ['日期', o.date + '（' + o.weekday + '）'], ['時段', o.session], ['時間', o.time],
+    ['用餐地點', o.seat], ['餐會名稱', o.event], ['單位名稱', o.org], ['客戶名稱', o.name],
+    ['電話/手機', o.phone], ['聯絡人EMAIL', o.email], ['人/桌數', o.people],
+    ['價格', o.price], ['備註', o.note], ['建立時間', o.createdAt]
+  ];
+  var esc = function (v) { return String(v === undefined || v === null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  var rows = lines.map(function (l) {
+    return '<tr><td style="padding:6px 12px;background:#f3efe6;color:#1f3a5f;white-space:nowrap">' + l[0] +
+      '</td><td style="padding:6px 12px">' + esc(l[1]) + '</td></tr>';
+  }).join('');
+  var html = '<div style="font-family:sans-serif"><h2 style="color:#1f3a5f;border-bottom:3px solid #d9534f;padding-bottom:6px">梅村日本料理｜新訂位通知</h2>' +
+    '<table style="border-collapse:collapse;font-size:14px">' + rows + '</table></div>';
+  var text = lines.map(function (l) { return l[0] + '：' + (l[1] === undefined ? '' : l[1]); }).join('\n');
+  MailApp.sendEmail({
+    to: to,
+    subject: '【梅村新訂位】' + o.date + ' ' + o.session + ' ' + o.time + '｜' + o.seat + '｜' + o.name,
+    body: text,
+    htmlBody: html,
+    name: '梅村日本料理訂席系統'
+  });
+}
+
 function doGet(e) {
   try { return json_(handle_(e.parameter || {})); }
   catch (err) { return json_({ ok: false, error: err.message }); }
@@ -190,5 +218,8 @@ function setup() {
   getSheet_();
   if (!PropertiesService.getScriptProperties().getProperty('ADMIN_PASS')) {
     PropertiesService.getScriptProperties().setProperty('ADMIN_PASS', '[REDACTED]');
+  }
+  if (!PropertiesService.getScriptProperties().getProperty('NOTIFY_EMAIL')) {
+    PropertiesService.getScriptProperties().setProperty('NOTIFY_EMAIL', 'christian05222@gmail.com');
   }
 }
