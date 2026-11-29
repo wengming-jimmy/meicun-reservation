@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>梅村日本料理｜後台訂位資訊</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="logo">梅</div>
+  <div><h1>梅村日本料理</h1><small>後 台 ・ 訂 位 資 訊</small></div>
+  <nav><a href="index.html">訂位</a><a class="on" href="admin.html">後台</a></nav>
+</div></header>
+
+<main>
+  <div class="login" id="login">
+    <h2>後台登入</h2>
+    <form id="lf"><input type="password" id="pass" placeholder="請輸入後台密碼" autocomplete="current-password">
+    <div style="margin-top:12px;text-align:right"><button class="btn pri">登入</button></div></form>
+  </div>
+
+  <div id="app" style="display:none">
+    <div class="bar">
+      <label>起日<input type="date" id="from"></label>
+      <label>迄日<input type="date" id="to"></label>
+      <label>時段<select id="ses"><option value="">全部</option></select></label>
+      <label>區域<select id="zone"><option value="">全部</option></select></label>
+      <label style="flex:1;min-width:180px">搜尋<input id="q" placeholder="客戶名稱 / 電話 / 備註"></label>
+      <button class="btn ai" id="go">查詢</button>
+      <button class="btn ghost" id="csv">匯出 CSV</button>
+      <button class="btn ghost" id="out">登出</button>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>日期</th><th>星期</th><th>時段</th><th>時間</th><th>用餐地點</th><th>客戶名稱</th><th>電話/手機</th><th>人/桌數</th><th>價格</th><th>備註</th><th>更新時間</th></tr></thead>
+      <tbody id="tb"></tbody></table></div>
+    <div class="cards" id="cards"></div>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+<footer>梅村日本料理 訂席系統・後台僅供檢視</footer>
+
+<script src="config.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+let data = [], shown = [];
+function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function toast(m,e){ const t=$('#toast'); t.textContent=m; t.className='toast show'+(e?' err':''); setTimeout(()=>t.className='toast',2600); }
+function iso(d){ const z=new Date(d.getTime()-d.getTimezoneOffset()*60000); return z.toISOString().slice(0,10); }
+
+MEICUN_SESSIONS.forEach(s=>$('#ses').insertAdjacentHTML('beforeend',`<option>${s}</option>`));
+MEICUN_ZONES.forEach(z=>$('#zone').insertAdjacentHTML('beforeend',`<option>${z.zone}</option>`));
+const now = new Date(); $('#from').value = iso(now); $('#to').value = iso(new Date(now.getTime()+30*864e5));
+
+$('#lf').onsubmit = e=>{ e.preventDefault(); sessionStorage.setItem('mc_pass',$('#pass').value); fetchData(); };
+$('#out').onclick = ()=>{ sessionStorage.removeItem('mc_pass'); location.reload(); };
+$('#go').onclick = fetchData;
+['#ses','#zone','#q'].forEach(s=>$(s).addEventListener('input',filter));
+
+async function fetchData(){
+  const pass = sessionStorage.getItem('mc_pass'); if(!pass) return;
+  try{
+    const out = await meicunApi({action:'admin', pass, from:$('#from').value, to:$('#to').value});
+    data = out.data; $('#login').style.display='none'; $('#app').style.display=''; filter();
+  }catch(err){ toast(err.message,true); if(/密碼/.test(err.message)){ sessionStorage.removeItem('mc_pass'); $('#login').style.display=''; $('#app').style.display='none'; } }
+}
+function filter(){
+  const ses=$('#ses').value, zone=$('#zone').value, q=$('#q').value.trim().toLowerCase();
+  shown = data.filter(r=>(!ses||r.session===ses)&&(!zone||r.zone===zone)&&
+    (!q||[r.name,r.phone,r.note,r.seat].join(' ').toLowerCase().includes(q)));
+  const total = shown.reduce((a,r)=>a+(Number(r.price)||0),0);
+  const days = new Set(shown.map(r=>r.date)).size;
+  $('#stats').innerHTML = `<span class="chip">訂位 <b>${shown.length}</b> 筆</span><span class="chip">涵蓋 <b>${days}</b> 天</span><span class="chip">金額合計 <b>$${total.toLocaleString()}</b></span>`;
+  $('#tb').innerHTML = shown.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.weekday)}</td><td>${esc(r.session)}</td><td>${esc(r.time)}</td>
+    <td>${esc(r.seat)}</td><td><b>${esc(r.name)}</b></td><td><a href="tel:${esc(r.phone)}">${esc(r.phone)}</a></td><td>${esc(r.people)}</td>
+    <td>$${Number(r.price||0).toLocaleString()}</td><td>${esc(r.note)}</td><td>${esc(r.updatedAt)}</td></tr>`).join('')
+    || '<tr><td colspan="11" class="loading">沒有符合的訂位</td></tr>';
+  $('#cards').innerHTML = shown.map(r=>`<div class="card"><div class="h">${esc(r.date)} ${esc(r.weekday)} ${esc(r.session)} ${esc(r.time)}</div>
+    ${esc(r.seat)}<br><b>${esc(r.name)}</b>・<a href="tel:${esc(r.phone)}">${esc(r.phone)}</a><br>
+    ${esc(r.people)}・$${Number(r.price||0).toLocaleString()}${r.note?'<br>備註：'+esc(r.note):''}</div>`).join('')
+    || '<div class="loading">沒有符合的訂位</div>';
+}
+$('#csv').onclick = ()=>{
+  const head=['日期','星期','時段','時間','區域','用餐地點','客戶名稱','電話/手機','人/桌數','價格','備註'];
+  const lines=[head].concat(shown.map(r=>[r.date,r.weekday,r.session,r.time,r.zone,r.seat,r.name,r.phone,r.people,r.price,r.note]))
+    .map(a=>a.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(','));
+  const blob=new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`梅村訂位_${$('#from').value}_${$('#to').value}.csv`; a.click();
+};
+if(sessionStorage.getItem('mc_pass')) fetchData();
+</script>
+</body>
+</html>

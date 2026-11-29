@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>梅村日本料理｜訂席表</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="logo">梅</div>
+  <div><h1>梅村日本料理</h1><small>訂 席 表 ・ 前 台</small></div>
+  <nav><a class="on" href="index.html">訂位</a><a href="admin.html">後台</a></nav>
+</div></header>
+
+<main>
+  <div class="bar">
+    <label>日期<input type="date" id="date"></label>
+    <div class="wd" id="wd"></div>
+    <label>時段<div class="seg" id="seg"></div></label>
+    <button class="btn ghost" id="today">今天</button>
+    <button class="btn ai" id="reload">重新整理</button>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div id="board"><div class="loading">載入中…</div></div>
+</main>
+
+<div class="mask" id="mask"><div class="sheet">
+  <header><h3 id="mTitle">新增訂位</h3><p id="mSub"></p></header>
+  <form class="form" id="form" novalidate>
+    <label class="full">用餐地點 <select id="f_seat" required></select></label>
+    <label class="full"><span>客戶名稱 <em class="req">＊</em></span><input id="f_name" required autocomplete="off"></label>
+    <label><span>電話/手機 <em class="req">＊</em></span><input id="f_phone" type="tel" inputmode="tel" required placeholder="0912-345-678"></label>
+    <label><span>時間 <em class="req">＊</em></span><input id="f_time" type="time" required></label>
+    <label><span>價格 <em class="req">＊</em></span><input id="f_price" type="number" min="0" step="1" inputmode="numeric" required placeholder="例：1200"></label>
+    <label><span>人/桌數 <em class="req">＊</em></span><input id="f_people" required placeholder="例：4人 或 2桌"></label>
+    <label class="full">備註<textarea id="f_note" rows="2" placeholder="例：壽星、素食、兒童椅"></textarea></label>
+    <div class="acts">
+      <button type="button" class="btn del" id="bDel">刪除</button>
+      <button type="button" class="btn ghost" id="bCancel">取消</button>
+      <button type="submit" class="btn pri" id="bSave">儲存</button>
+    </div>
+  </form>
+</div></div>
+<div class="toast" id="toast"></div>
+<footer>梅村日本料理 訂席系統</footer>
+
+<script src="config.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const WD = ['日','一','二','三','四','五','六'];
+let session = '晚上', rows = [], editing = null;
+
+function localISO(d){ const z=new Date(d.getTime()-d.getTimezoneOffset()*60000); return z.toISOString().slice(0,10); }
+function weekday(s){ const [y,m,d]=s.split('-').map(Number); return '星期'+WD[new Date(y,m-1,d).getDay()]; }
+function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function toast(msg,err){ const t=$('#toast'); t.textContent=msg; t.className='toast show'+(err?' err':''); setTimeout(()=>t.className='toast',2600); }
+function zoneOf(seat){ return (MEICUN_ZONES.find(z=>z.seats.includes(seat))||{}).zone||''; }
+
+// 時段切換
+MEICUN_SESSIONS.forEach(s=>{ const b=document.createElement('button'); b.type='button'; b.textContent=s;
+  b.onclick=()=>{session=s; paintSeg(); load();}; $('#seg').appendChild(b); });
+function paintSeg(){ [...$('#seg').children].forEach(b=>b.classList.toggle('on',b.textContent===session)); }
+paintSeg();
+
+// 地點選單
+MEICUN_ZONES.forEach(z=>{ const g=document.createElement('optgroup'); g.label=z.zone;
+  z.seats.forEach(s=>{ const o=document.createElement('option'); o.value=o.textContent=s; g.appendChild(o); });
+  $('#f_seat').appendChild(g); });
+
+$('#date').value = localISO(new Date());
+$('#date').onchange = load;
+$('#today').onclick = ()=>{ $('#date').value=localISO(new Date()); load(); };
+$('#reload').onclick = load;
+
+async function load(){
+  const date=$('#date').value; $('#wd').textContent = date?weekday(date):'';
+  $('#board').innerHTML='<div class="loading">載入中…</div>';
+  try{
+    const out = await meicunApi({action:'list', date, session});
+    rows = out.data; render();
+  }catch(e){ $('#board').innerHTML='<div class="loading">'+esc(e.message)+'</div>'; }
+}
+
+function render(){
+  const total = rows.reduce((a,r)=>a+(Number(r.price)||0),0);
+  const used = new Set(rows.map(r=>r.seat)).size;
+  const allSeats = MEICUN_ZONES.reduce((a,z)=>a+z.seats.length,0);
+  $('#stats').innerHTML = `<span class="chip">訂位 <b>${rows.length}</b> 筆</span>
+    <span class="chip">已訂地點 <b>${used}</b> / ${allSeats}</span>
+    <span class="chip">預估金額 <b>$${total.toLocaleString()}</b></span>`;
+  $('#board').innerHTML = MEICUN_ZONES.map(z=>`
+    <section class="zone"><h2>${z.zone}</h2><div class="grid">
+      ${z.seats.map(s=>{
+        const bs = rows.filter(r=>r.seat===s).sort((a,b)=>a.time.localeCompare(b.time));
+        return `<div class="seat ${bs.length?'booked':''}">
+          <div class="nm">${esc(s)}</div>
+          ${bs.map(b=>`<div class="bk" data-id="${esc(b.id)}">
+              <span class="t">${esc(b.time)}</span><b>${esc(b.name)}</b><br>
+              <span class="m">${esc(b.people)}・$${Number(b.price||0).toLocaleString()}・${esc(b.phone)}</span>
+              ${b.note?`<br><span class="m">${esc(b.note)}</span>`:''}</div>`).join('')}
+          <button class="add" data-seat="${esc(s)}">＋ 新增訂位</button></div>`;
+      }).join('')}
+    </div></section>`).join('');
+  document.querySelectorAll('.add').forEach(b=>b.onclick=()=>openForm(null,b.dataset.seat));
+  document.querySelectorAll('.bk').forEach(b=>b.onclick=()=>openForm(rows.find(r=>r.id===b.dataset.id)));
+}
+
+function openForm(rec, seat){
+  editing = rec;
+  $('#mTitle').textContent = rec?'修改訂位':'新增訂位';
+  $('#mSub').textContent = `${$('#date').value}（${weekday($('#date').value)}）・${session}`;
+  $('#f_seat').value = rec?rec.seat:seat;
+  $('#f_name').value = rec?rec.name:''; $('#f_phone').value = rec?rec.phone:'';
+  $('#f_time').value = rec?rec.time:(session==='午餐'?'12:00':'18:00');
+  $('#f_price').value = rec?rec.price:''; $('#f_people').value = rec?rec.people:''; $('#f_note').value = rec?rec.note:'';
+  $('#bDel').style.display = rec?'':'none';
+  $('#mask').classList.add('show'); setTimeout(()=>$('#f_name').focus(),50);
+}
+function closeForm(){ $('#mask').classList.remove('show'); editing=null; }
+$('#bCancel').onclick = closeForm;
+$('#mask').onclick = e=>{ if(e.target.id==='mask') closeForm(); };
+
+$('#form').onsubmit = async e=>{
+  e.preventDefault();
+  const data = { date:$('#date').value, session, seat:$('#f_seat').value, zone:zoneOf($('#f_seat').value),
+    name:$('#f_name').value.trim(), phone:$('#f_phone').value.trim(), time:$('#f_time').value,
+    price:$('#f_price').value, people:$('#f_people').value.trim(), note:$('#f_note').value.trim() };
+  const miss=[]; if(!data.name)miss.push('客戶名稱'); if(!data.phone)miss.push('電話/手機');
+  if(!data.time)miss.push('時間'); if(data.price==='')miss.push('價格'); if(!data.people)miss.push('人/桌數');
+  if(miss.length){ toast('請填寫：'+miss.join('、'),true); return; }
+  if(!/^[0-9+\-()# ]{6,20}$/.test(data.phone)){ toast('電話/手機格式不正確',true); return; }
+  $('#bSave').disabled=true;
+  try{
+    if(editing) await meicunApi({action:'update', id:editing.id, data});
+    else await meicunApi({action:'create', data});
+    toast(editing?'已更新':'已新增訂位'); closeForm(); load();
+  }catch(err){ toast(err.message,true); }
+  $('#bSave').disabled=false;
+};
+$('#bDel').onclick = async ()=>{
+  if(!editing || !confirm(`確定刪除「${editing.name}」的訂位？`)) return;
+  try{ await meicunApi({action:'delete', id:editing.id}); toast('已刪除'); closeForm(); load(); }
+  catch(err){ toast(err.message,true); }
+};
+load();
+</script>
+</body>
+</html>
