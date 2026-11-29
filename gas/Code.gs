@@ -74,9 +74,9 @@ function validate_(d) {
 }
 
 function toRow_(id, d, createdAt) {
-  return [id, String(d.date), weekdayOf_(d.date), d.session || '晚上', d.zone || '', d.seat,
-          String(d.name).trim(), String(d.phone).trim(), String(d.time).trim(), d.price,
-          String(d.people).trim(), d.note || '', createdAt, now_()];
+  return [id, "'" + String(d.date), weekdayOf_(d.date), d.session || '晚上', d.zone || '', d.seat,
+          String(d.name).trim(), "'" + String(d.phone).trim(), "'" + String(d.time).trim(), d.price,
+          String(d.people).trim(), d.note || '', "'" + createdAt, "'" + now_()];
 }
 
 function checkAdmin_(pass) {

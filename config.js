@@ -1,5 +1,5 @@
 // Google Apps Script 網頁應用程式網址（部署後填入）
-window.MEICUN_API = 'PASTE_APPS_SCRIPT_URL_HERE';
+window.MEICUN_API = 'https://script.google.com/macros/s/AKfycby-LJzDFT2JyqZUlbsFUOuxIYixRET3Kl-6YfJ5pjZwwWIWx2mJJ7CWpxltsjb7JnmbCA/exec';
 
 // 用餐地點（依紙本訂席表）
 window.MEICUN_ZONES = [
