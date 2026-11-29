@@ -1,51 +1,71 @@
-/**
- * 梅村日本料理 訂席系統 — Google Apps Script 後端 API
- * 資料存放於綁定的 Google 試算表「訂位」工作表。
- * 前端以 POST (Content-Type: text/plain) 傳 JSON，避免 CORS 預檢。
- */
+// 梅村日本料理 訂席系統 — Google Apps Script 後端 API
+// 資料存放於綁定試算表的「訂位」工作表，欄位依表頭名稱對應，缺少的欄位會自動加在最右邊。
+// 前端以 POST (Content-Type: text/plain) 傳 JSON，避免 CORS 預檢。
+
 var SHEET_NAME = '訂位';
-var HEADERS = ['ID', '日期', '星期', '時段', '區域', '用餐地點', '客戶名稱', '電話/手機',
-               '時間', '價格', '人/桌數', '備註', '建立時間', '更新時間'];
+// k: 前端欄位代號, h: 試算表表頭, t: 以文字存放
+var FIELDS = [
+  { k: 'id', h: 'ID' },
+  { k: 'date', h: '日期', t: true },
+  { k: 'weekday', h: '星期' },
+  { k: 'session', h: '時段' },
+  { k: 'zone', h: '區域' },
+  { k: 'seat', h: '用餐地點' },
+  { k: 'name', h: '客戶名稱' },
+  { k: 'phone', h: '電話/手機', t: true },
+  { k: 'time', h: '時間', t: true },
+  { k: 'price', h: '價格' },
+  { k: 'people', h: '人/桌數' },
+  { k: 'note', h: '備註' },
+  { k: 'createdAt', h: '建立時間', t: true },
+  { k: 'updatedAt', h: '更新時間', t: true },
+  { k: 'event', h: '餐會名稱' },
+  { k: 'org', h: '單位名稱' },
+  { k: 'email', h: '聯絡人EMAIL' }
+];
 var REQUIRED = { name: '客戶名稱', phone: '電話/手機', time: '時間', price: '價格', people: '人/桌數' };
+var EDITABLE = ['date', 'session', 'zone', 'seat', 'name', 'phone', 'time', 'price', 'people', 'note', 'event', 'org', 'email'];
 var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
 
 function getSheet_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sh = ss.getSheetByName(SHEET_NAME);
-  if (!sh) {
-    sh = ss.insertSheet(SHEET_NAME);
-  }
-  if (sh.getLastRow() === 0) {
-    sh.appendRow(HEADERS);
+  var sh = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
+  var lastCol = sh.getLastColumn();
+  var head = lastCol ? sh.getRange(1, 1, 1, lastCol).getValues()[0].map(String) : [];
+  var added = false;
+  FIELDS.forEach(function (f) {
+    if (head.indexOf(f.h) < 0) { head.push(f.h); added = true; }
+  });
+  if (added) {
+    sh.getRange(1, 1, 1, head.length).setValues([head])
+      .setFontWeight('bold').setBackground('#1f3a5f').setFontColor('#ffffff');
     sh.setFrozenRows(1);
-    sh.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold').setBackground('#1f3a5f').setFontColor('#ffffff');
-    sh.getRange('B:B').setNumberFormat('@');
-    sh.getRange('I:I').setNumberFormat('@');
-    sh.getRange('H:H').setNumberFormat('@');
   }
-  return sh;
+  var col = {};
+  head.forEach(function (h, i) { col[h] = i; });
+  return { sh: sh, head: head, col: col };
 }
 
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
-function rowToObj_(r) {
-  return {
-    id: String(r[0]), date: fmtDate_(r[1]), weekday: r[2], session: r[3], zone: r[4], seat: r[5],
-    name: r[6], phone: String(r[7]), time: fmtTime_(r[8]), price: r[9], people: r[10], note: r[11],
-    createdAt: r[12] ? String(r[12]) : '', updatedAt: r[13] ? String(r[13]) : ''
-  };
+function fmt_(v, f) {
+  if (v instanceof Date) {
+    if (f.k === 'date') return Utilities.formatDate(v, 'Asia/Taipei', 'yyyy-MM-dd');
+    if (f.k === 'time') return Utilities.formatDate(v, 'Asia/Taipei', 'HH:mm');
+    return Utilities.formatDate(v, 'Asia/Taipei', 'yyyy-MM-dd HH:mm:ss');
+  }
+  if (v === null || v === undefined) return '';
+  return f.k === 'price' ? v : String(v);
 }
 
-function fmtDate_(v) {
-  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Taipei', 'yyyy-MM-dd');
-  return String(v || '');
+function rowToObj_(r, col) {
+  var o = {};
+  FIELDS.forEach(function (f) { o[f.k] = fmt_(r[col[f.h]], f); });
+  return o;
 }
-function fmtTime_(v) {
-  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Taipei', 'HH:mm');
-  return String(v || '');
-}
+
 function now_() { return Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm:ss'); }
 
 function weekdayOf_(dateStr) {
@@ -55,11 +75,10 @@ function weekdayOf_(dateStr) {
   return '星期' + WEEK[d.getDay()];
 }
 
-function allRows_() {
-  var sh = getSheet_();
-  var n = sh.getLastRow();
+function allRows_(S) {
+  var n = S.sh.getLastRow();
   if (n < 2) return [];
-  return sh.getRange(2, 1, n - 1, HEADERS.length).getValues();
+  return S.sh.getRange(2, 1, n - 1, S.head.length).getValues();
 }
 
 function validate_(d) {
@@ -71,12 +90,28 @@ function validate_(d) {
   if (!d.seat) miss.push('用餐地點');
   if (miss.length) throw new Error('必填欄位未填：' + miss.join('、'));
   if (!/^[0-9+\-()# ]{6,20}$/.test(String(d.phone).trim())) throw new Error('電話/手機格式不正確');
+  if (d.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(d.email).trim())) throw new Error('EMAIL 格式不正確');
 }
 
-function toRow_(id, d, createdAt) {
-  return [id, "'" + String(d.date), weekdayOf_(d.date), d.session || '晚上', d.zone || '', d.seat,
-          String(d.name).trim(), "'" + String(d.phone).trim(), "'" + String(d.time).trim(), d.price,
-          String(d.people).trim(), d.note || '', "'" + createdAt, "'" + now_()];
+// 把物件寫進一列（只覆蓋本系統欄位，其他欄位保留）
+function fillRow_(row, obj, S) {
+  FIELDS.forEach(function (f) {
+    if (!(f.k in obj)) return;
+    var v = obj[f.k];
+    v = (v === null || v === undefined) ? '' : v;
+    if (typeof v === 'string') v = v.trim();
+    if (f.t && v !== '') v = "'" + v;
+    row[S.col[f.h]] = v;
+  });
+  return row;
+}
+
+function pick_(d) {
+  var o = {};
+  EDITABLE.forEach(function (k) { o[k] = d[k] === undefined ? '' : d[k]; });
+  if (!o.session) o.session = '晚上';
+  o.weekday = weekdayOf_(o.date);
+  return o;
 }
 
 function checkAdmin_(pass) {
@@ -87,45 +122,54 @@ function checkAdmin_(pass) {
 function handle_(p) {
   var action = p.action || 'list';
   var lock = LockService.getScriptLock();
-  if (action === 'create' || action === 'update' || action === 'delete') lock.waitLock(20000);
+  var writing = (action === 'create' || action === 'update' || action === 'delete');
+  if (writing) lock.waitLock(20000);
   try {
+    var S = getSheet_();
     if (action === 'list') {
-      // 前台：依日期 (+時段) 取得訂位
-      var rows = allRows_().map(rowToObj_).filter(function (o) {
+      var rows = allRows_(S).map(function (r) { return rowToObj_(r, S.col); }).filter(function (o) {
         return o.date === p.date && (!p.session || o.session === p.session);
       });
       return { ok: true, data: rows };
     }
     if (action === 'admin') {
       checkAdmin_(p.pass);
-      var data = allRows_().map(rowToObj_);
+      var data = allRows_(S).map(function (r) { return rowToObj_(r, S.col); });
       if (p.from) data = data.filter(function (o) { return o.date >= p.from; });
       if (p.to) data = data.filter(function (o) { return o.date <= p.to; });
       data.sort(function (a, b) { return (a.date + a.time).localeCompare(b.date + b.time); });
       return { ok: true, data: data };
     }
-    var sh = getSheet_();
     if (action === 'create') {
       validate_(p.data);
-      var id = Utilities.getUuid().slice(0, 8);
-      var t = now_();
-      sh.appendRow(toRow_(id, p.data, t));
-      return { ok: true, id: id };
+      var obj = pick_(p.data);
+      obj.id = Utilities.getUuid().slice(0, 8);
+      obj.createdAt = now_();
+      obj.updatedAt = obj.createdAt;
+      var row = fillRow_(new Array(S.head.length).fill(''), obj, S);
+      S.sh.appendRow(row);
+      return { ok: true, id: obj.id };
     }
     if (action === 'update' || action === 'delete') {
-      var ids = sh.getRange(2, 1, Math.max(sh.getLastRow() - 1, 1), 1).getValues();
+      var n = S.sh.getLastRow();
+      var ids = n > 1 ? S.sh.getRange(2, S.col['ID'] + 1, n - 1, 1).getValues() : [];
       var idx = -1;
       for (var i = 0; i < ids.length; i++) { if (String(ids[i][0]) === String(p.id)) { idx = i + 2; break; } }
       if (idx < 0) throw new Error('找不到這筆訂位，可能已被刪除');
-      if (action === 'delete') { sh.deleteRow(idx); return { ok: true }; }
+      if (action === 'delete') { S.sh.deleteRow(idx); return { ok: true }; }
       validate_(p.data);
-      var created = sh.getRange(idx, 13).getValue();
-      sh.getRange(idx, 1, 1, HEADERS.length).setValues([toRow_(p.id, p.data, String(created))]);
+      var rng = S.sh.getRange(idx, 1, 1, S.head.length);
+      var cur = rng.getValues()[0];
+      var upd = pick_(p.data);
+      upd.updatedAt = now_();
+      var created = fmt_(cur[S.col['建立時間']], { k: 'createdAt' });
+      upd.createdAt = created;
+      rng.setValues([fillRow_(cur, upd, S)]);
       return { ok: true };
     }
     throw new Error('未知的動作：' + action);
   } finally {
-    try { lock.releaseLock(); } catch (e) {}
+    if (writing) { try { lock.releaseLock(); } catch (e) {} }
   }
 }
 
@@ -141,7 +185,7 @@ function doPost(e) {
   } catch (err) { return json_({ ok: false, error: err.message }); }
 }
 
-/** 第一次在編輯器手動執行，完成授權並建立工作表 */
+// 第一次在編輯器手動執行，完成授權並建立工作表／補齊欄位
 function setup() {
   getSheet_();
   if (!PropertiesService.getScriptProperties().getProperty('ADMIN_PASS')) {

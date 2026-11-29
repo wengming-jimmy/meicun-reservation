@@ -29,8 +29,11 @@
   <header><h3 id="mTitle">新增訂位</h3><p id="mSub"></p></header>
   <form class="form" id="form" novalidate>
     <label class="full">用餐地點 <select id="f_seat" required></select></label>
+    <label class="full">餐會名稱<input id="f_event" autocomplete="off" placeholder="例：尾牙、謝師宴"></label>
+    <label class="full">單位名稱<input id="f_org" autocomplete="off" placeholder="例：公司、社團名稱"></label>
     <label class="full"><span>客戶名稱 <em class="req">＊</em></span><input id="f_name" required autocomplete="off"></label>
     <label><span>電話/手機 <em class="req">＊</em></span><input id="f_phone" type="tel" inputmode="tel" required placeholder="0912-345-678"></label>
+    <label class="full">聯絡人 EMAIL<input id="f_email" type="email" inputmode="email" autocomplete="off" placeholder="name@example.com"></label>
     <label><span>時間 <em class="req">＊</em></span><input id="f_time" type="time" required></label>
     <label><span>價格 <em class="req">＊</em></span><input id="f_price" type="number" min="0" step="1" inputmode="numeric" required placeholder="例：1200"></label>
     <label><span>人/桌數 <em class="req">＊</em></span><input id="f_people" required placeholder="例：4人 或 2桌"></label>
@@ -96,7 +99,8 @@ function render(){
         return `<div class="seat ${bs.length?'booked':''}">
           <div class="nm">${esc(s)}</div>
           ${bs.map(b=>`<div class="bk" data-id="${esc(b.id)}">
-              <span class="t">${esc(b.time)}</span><b>${esc(b.name)}</b><br>
+              <span class="t">${esc(b.time)}</span><b>${esc(b.name)}</b>${b.org?`<br><span class="m">${esc(b.org)}</span>`:''}<br>
+              ${b.event?`<span class="ev">${esc(b.event)}</span><br>`:''}
               <span class="m">${esc(b.people)}・$${Number(b.price||0).toLocaleString()}・${esc(b.phone)}</span>
               ${b.note?`<br><span class="m">${esc(b.note)}</span>`:''}</div>`).join('')}
           <button class="add" data-seat="${esc(s)}">＋ 新增訂位</button></div>`;
@@ -114,6 +118,7 @@ function openForm(rec, seat){
   $('#f_name').value = rec?rec.name:''; $('#f_phone').value = rec?rec.phone:'';
   $('#f_time').value = rec?rec.time:(session==='午餐'?'12:00':'18:00');
   $('#f_price').value = rec?rec.price:''; $('#f_people').value = rec?rec.people:''; $('#f_note').value = rec?rec.note:'';
+  $('#f_event').value = rec?(rec.event||''):''; $('#f_org').value = rec?(rec.org||''):''; $('#f_email').value = rec?(rec.email||''):'';
   $('#bDel').style.display = rec?'':'none';
   $('#mask').classList.add('show'); setTimeout(()=>$('#f_name').focus(),50);
 }
@@ -125,11 +130,13 @@ $('#form').onsubmit = async e=>{
   e.preventDefault();
   const data = { date:$('#date').value, session, seat:$('#f_seat').value, zone:zoneOf($('#f_seat').value),
     name:$('#f_name').value.trim(), phone:$('#f_phone').value.trim(), time:$('#f_time').value,
-    price:$('#f_price').value, people:$('#f_people').value.trim(), note:$('#f_note').value.trim() };
+    price:$('#f_price').value, people:$('#f_people').value.trim(), note:$('#f_note').value.trim(),
+    event:$('#f_event').value.trim(), org:$('#f_org').value.trim(), email:$('#f_email').value.trim() };
   const miss=[]; if(!data.name)miss.push('客戶名稱'); if(!data.phone)miss.push('電話/手機');
   if(!data.time)miss.push('時間'); if(data.price==='')miss.push('價格'); if(!data.people)miss.push('人/桌數');
   if(miss.length){ toast('請填寫：'+miss.join('、'),true); return; }
   if(!/^[0-9+\-()# ]{6,20}$/.test(data.phone)){ toast('電話/手機格式不正確',true); return; }
+  if(data.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email)){ toast('EMAIL 格式不正確',true); return; }
   $('#bSave').disabled=true;
   try{
     if(editing) await meicunApi({action:'update', id:editing.id, data});

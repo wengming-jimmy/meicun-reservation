@@ -100,7 +100,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--wakatake);border
 
 /* admin */
 .tbl-wrap{background:#fff;border:1px solid var(--line);border-radius:var(--radius);overflow:auto;margin-top:14px;box-shadow:var(--shadow)}
-table{border-collapse:collapse;width:100%;font-size:14px;min-width:900px}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:1200px}
 th{background:var(--ai);color:#fff;text-align:left;padding:10px;font-weight:500;position:sticky;top:0;white-space:nowrap}
 td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 tr:nth-child(even) td{background:#fcfaf5}
@@ -115,3 +115,4 @@ tr:nth-child(even) td{background:#fcfaf5}
   header.top h1{font-size:18px}
 }
 footer{color:var(--muted);text-align:center;font-size:12px;padding:30px}
+.bk .ev{display:inline-block;background:var(--ai-soft);color:var(--ai);border-radius:6px;padding:0 6px;font-size:12px;margin-top:2px}
