@@ -115,7 +115,8 @@ function pick_(d) {
 }
 
 function checkAdmin_(pass) {
-  var real = PropertiesService.getScriptProperties().getProperty('ADMIN_PASS') || '[REDACTED]';
+  var real = PropertiesService.getScriptProperties().getProperty('ADMIN_PASS');
+  if (!real) throw new Error('請先設定 ADMIN_PASS 指令碼屬性');
   if (String(pass || '') !== real) throw new Error('後台密碼錯誤');
 }
 
@@ -217,7 +218,7 @@ function doPost(e) {
 function setup() {
   getSheet_();
   if (!PropertiesService.getScriptProperties().getProperty('ADMIN_PASS')) {
-    PropertiesService.getScriptProperties().setProperty('ADMIN_PASS', '[REDACTED]');
+    throw new Error('請先設定 ADMIN_PASS 指令碼屬性');
   }
   if (!PropertiesService.getScriptProperties().getProperty('NOTIFY_EMAIL')) {
     PropertiesService.getScriptProperties().setProperty('NOTIFY_EMAIL', 'christian05222@gmail.com');
