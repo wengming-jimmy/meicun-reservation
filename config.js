@@ -15,17 +15,47 @@ window.MEICUN_ZONES = [
 ];
 window.MEICUN_SESSIONS = ['午餐', '晚上'];
 
+// 只存在本次頁面執行期的 JavaScript 記憶體；不寫入任何瀏覽器儲存或檔案。
+let meicunWritePass;
+const MEICUN_WRITE_ACTIONS = new Set(['create', 'update', 'delete']);
+
+function meicunIsWriteAction(action) {
+  return MEICUN_WRITE_ACTIONS.has(action);
+}
+
+function meicunPasswordError(message) {
+  return /(?:API_WRITE_PASS|writePass|寫入密碼|密碼錯誤)/i.test(String(message || ''));
+}
+
+async function meicunWritePassword() {
+  if (meicunWritePass !== undefined) return meicunWritePass;
+  const pass = window.prompt('請輸入訂位寫入共用密碼');
+  if (pass === null) throw new Error('已取消寫入');
+  meicunWritePass = pass;
+  return meicunWritePass;
+}
+
 window.meicunApi = async function (payload) {
   if (!window.MEICUN_API || window.MEICUN_API.indexOf('http') !== 0) {
     throw new Error('尚未設定 Apps Script 網址（config.js）');
   }
-  const res = await fetch(window.MEICUN_API, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(payload),
-    redirect: 'follow'
-  });
-  const out = await res.json();
-  if (!out.ok) throw new Error(out.error || '發生錯誤');
+  const request = { ...payload };
+  if (meicunIsWriteAction(request.action)) request.writePass = await meicunWritePassword();
+  let out;
+  try {
+    const res = await fetch(window.MEICUN_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(request),
+      redirect: 'follow'
+    });
+    out = await res.json();
+  } catch (err) {
+    throw err;
+  }
+  if (!out.ok) {
+    if (meicunIsWriteAction(request.action) && meicunPasswordError(out.error)) meicunWritePass = undefined;
+    throw new Error(out.error || '發生錯誤');
+  }
   return out;
 };
