@@ -120,10 +120,16 @@ function checkAdmin_(pass) {
   if (String(pass || '') !== real) throw new Error('後台密碼錯誤');
 }
 
+function checkWrite_(pass) {
+  var real = PropertiesService.getScriptProperties().getProperty('API_WRITE_PASS');
+  if (!real || String(pass || '') !== String(real)) throw new Error('寫入密碼錯誤或尚未設定');
+}
+
 function handle_(p) {
   var action = p.action || 'list';
-  var lock = LockService.getScriptLock();
   var writing = (action === 'create' || action === 'update' || action === 'delete');
+  if (writing) checkWrite_(p.writePass);
+  var lock = LockService.getScriptLock();
   if (writing) lock.waitLock(20000);
   try {
     var S = getSheet_();
