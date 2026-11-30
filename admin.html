@@ -46,6 +46,7 @@
 const $ = s => document.querySelector(s);
 let data = [], shown = [];
 function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function priceText(v){ return v === '' || v === null || v === undefined ? '未填' : '$'+Number(v).toLocaleString(); }
 function toast(m,e){ const t=$('#toast'); t.textContent=m; t.className='toast show'+(e?' err':''); setTimeout(()=>t.className='toast',2600); }
 function iso(d){ const z=new Date(d.getTime()-d.getTimezoneOffset()*60000); return z.toISOString().slice(0,10); }
 
@@ -71,14 +72,14 @@ function filter(){
     (!q||[r.name,r.phone,r.note,r.seat,r.event,r.org,r.email].join(' ').toLowerCase().includes(q)));
   const total = shown.reduce((a,r)=>a+(Number(r.price)||0),0);
   const days = new Set(shown.map(r=>r.date)).size;
-  $('#stats').innerHTML = `<span class="chip">訂位 <b>${shown.length}</b> 筆</span><span class="chip">涵蓋 <b>${days}</b> 天</span><span class="chip">金額合計 <b>$${total.toLocaleString()}</b></span>`;
+  $('#stats').innerHTML = `<span class="chip">訂位 <b>${shown.length}</b> 筆</span><span class="chip">涵蓋 <b>${days}</b> 天</span><span class="chip">已填價格合計 <b>$${total.toLocaleString()}</b></span>`;
   $('#tb').innerHTML = shown.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(r.weekday)}</td><td>${esc(r.session)}</td><td>${esc(r.time)}</td>
     <td>${esc(r.seat)}</td><td>${esc(r.event)}</td><td>${esc(r.org)}</td><td><b>${esc(r.name)}</b></td><td><a href="tel:${esc(r.phone)}">${esc(r.phone)}</a></td><td>${r.email?`<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>`:''}</td><td>${esc(r.people)}</td>
-    <td>$${Number(r.price||0).toLocaleString()}</td><td>${esc(r.note)}</td><td>${esc(r.updatedAt)}</td></tr>`).join('')
+    <td>${priceText(r.price)}</td><td>${esc(r.note)}</td><td>${esc(r.updatedAt)}</td></tr>`).join('')
     || '<tr><td colspan="14" class="loading">沒有符合的訂位</td></tr>';
   $('#cards').innerHTML = shown.map(r=>`<div class="card"><div class="h">${esc(r.date)} ${esc(r.weekday)} ${esc(r.session)} ${esc(r.time)}</div>
     ${esc(r.seat)}${r.event?'<br>餐會：'+esc(r.event):''}<br><b>${esc(r.name)}</b>${r.org?'（'+esc(r.org)+'）':''}・<a href="tel:${esc(r.phone)}">${esc(r.phone)}</a><br>
-    ${r.email?esc(r.email)+'<br>':''}${esc(r.people)}・$${Number(r.price||0).toLocaleString()}${r.note?'<br>備註：'+esc(r.note):''}</div>`).join('')
+    ${r.email?esc(r.email)+'<br>':''}${esc(r.people)}・${priceText(r.price)}${r.note?'<br>備註：'+esc(r.note):''}</div>`).join('')
     || '<div class="loading">沒有符合的訂位</div>';
 }
 $('#csv').onclick = ()=>{

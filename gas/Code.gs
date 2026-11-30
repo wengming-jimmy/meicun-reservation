@@ -23,7 +23,7 @@ var FIELDS = [
   { k: 'org', h: '單位名稱' },
   { k: 'email', h: '聯絡人EMAIL' }
 ];
-var REQUIRED = { name: '客戶名稱', phone: '電話/手機', time: '時間', price: '價格', people: '人/桌數' };
+var REQUIRED = { name: '客戶名稱', phone: '電話/手機', time: '時間', people: '人/桌數' };
 var EDITABLE = ['date', 'session', 'zone', 'seat', 'name', 'phone', 'time', 'price', 'people', 'note', 'event', 'org', 'email'];
 var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
 
